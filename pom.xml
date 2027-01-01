@@ -6,7 +6,7 @@
 
     <groupId>com.github.willrees23</groupId>
     <artifactId>crop-sprayers</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>CropSprayers</name>
 
     <properties>
