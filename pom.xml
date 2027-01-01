@@ -12,7 +12,7 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <lamp.version>4.0.0-rc.18</lamp.version>
+        <lamp.version>4.0.2</lamp.version>
         <adventure.version>4.26.1</adventure.version>
         <configlib.version>4.8.1</configlib.version>
         <lombok.version>1.18.46</lombok.version>
@@ -23,6 +23,10 @@
         <repository>
             <id>spigot-repo</id>
             <url>https://hub.spigotmc.org/nexus/content/groups/public/</url>
+        </repository>
+        <repository>
+            <id>minecraft-libraries</id>
+            <url>https://libraries.minecraft.net/</url>
         </repository>
     </repositories>
 
@@ -45,6 +49,21 @@
             <groupId>io.github.revxrsal</groupId>
             <artifactId>lamp.bukkit</artifactId>
             <version>${lamp.version}</version>
+        </dependency>
+        <!--
+            Needed to compile against Lamp's Bukkit classes directly, whose signatures mention these
+            types. Lamp's half was already in the jar; the server supplies Mojang's.
+        -->
+        <dependency>
+            <groupId>io.github.revxrsal</groupId>
+            <artifactId>lamp.brigadier</artifactId>
+            <version>${lamp.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.mojang</groupId>
+            <artifactId>brigadier</artifactId>
+            <version>1.0.18</version>
+            <scope>provided</scope>
         </dependency>
 
         <!-- Config Lib -->

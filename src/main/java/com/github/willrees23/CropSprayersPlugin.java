@@ -16,6 +16,7 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.bukkit.BukkitLamp;
+import revxrsal.commands.bukkit.BukkitVisitors;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 import java.nio.file.Path;
@@ -44,7 +45,7 @@ public class CropSprayersPlugin extends JavaPlugin {
         cropSprayerManager = new CropSprayerManager();
         pm.registerEvents(cropSprayerManager, this);
 
-        lamp = BukkitLamp.builder(this)
+        lamp = lampBuilder()
                 .parameterTypes(types -> types.addParameterType(CropSprayer.class, new CropSprayerParameterType()))
                 .build();
         lamp.register(new CropSprayersCommand(), new CreateSubCommand(), new RemoveSubCommand(), new ListSubCommand());
@@ -63,6 +64,26 @@ public class CropSprayersPlugin extends JavaPlugin {
 
         if (lamp != null) {
             lamp.unregisterAllCommands();
+        }
+    }
+
+    // Lamp reaches into server internals for its Brigadier support, which a new
+    // Minecraft version can break (Spigot 26.4 does). plain Bukkit commands still
+    // work there, so fall back to them rather than failing to enable
+    private Lamp.Builder<BukkitCommandActor> lampBuilder() {
+        try {
+            return BukkitLamp.builder(this);
+        } catch (LinkageError error) {
+            getLogger().info("Brigadier commands are not supported on this server version, using standard commands.");
+            // What BukkitLamp.builder sets up, less the Brigadier step.
+            return Lamp.<BukkitCommandActor>builder()
+                    .accept(BukkitVisitors.legacyColorCodes())
+                    .accept(BukkitVisitors.bukkitSenderResolver())
+                    .accept(BukkitVisitors.bukkitParameterTypes(false))
+                    .accept(BukkitVisitors.bukkitExceptionHandler())
+                    .accept(BukkitVisitors.bukkitPermissions())
+                    .accept(BukkitVisitors.registrationHooks(this))
+                    .accept(BukkitVisitors.pluginContextParameters(this));
         }
     }
 
