@@ -1,0 +1,97 @@
+name: Release
+
+# Publishes a release whenever main holds a version that has no tag yet. To release,
+# raise the version in pom.xml and push it to main. Pushes that leave the version
+# alone are skipped.
+
+on:
+  push:
+    branches: [ main ]
+  # A manual run re-attempts the release for whatever main currently holds. It is
+  # there for the case where publishing failed after the merge had already landed.
+  workflow_dispatch:
+
+# The tag is pushed to main; no commit is.
+permissions:
+  contents: write
+
+# Never cut two releases at once; a second run waits rather than racing the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Tags are needed to tell an unreleased version from one already out,
+          # and the full history is needed for the release notes diff.
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+
+      - name: Read the version, and decide whether it needs releasing
+        id: version
+        run: |
+          set -euo pipefail
+
+          version=$(mvn --batch-mode --no-transfer-progress help:evaluate \
+                      -Dexpression=project.version -q -DforceStdout)
+          version=${version%-SNAPSHOT}
+          echo "POM version: $version"
+
+          # The tag is the record of what has shipped.
+          if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
+            echo "v${version} has already been released; there is nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Releasing ${version}."
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A failure here means no tag and no release.
+      - name: Build and test
+        if: steps.version.outputs.release == 'true'
+        run: mvn --batch-mode --no-transfer-progress verify
+
+      - name: Tag the release
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          git tag -a "v${VERSION}" -m "CropSprayers v${VERSION}"
+          git push origin "v${VERSION}"
+
+      - name: Publish the release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          jar="target/CropSprayers-${VERSION}.jar"
+          [ -f "$jar" ] || { echo "::error::$jar was not built."; exit 1; }
+
+          # The copy keeps one name across releases, so that
+          # releases/latest/download/CropSprayers.jar always fetches the newest jar.
+          cp "$jar" target/CropSprayers.jar
+
+          gh release create "v${VERSION}" "$jar" target/CropSprayers.jar \
+            --title "CropSprayers v${VERSION}" \
+            --generate-notes
